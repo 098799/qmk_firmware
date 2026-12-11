@@ -4,13 +4,12 @@
 
 enum layer_keycodes {
   MOV_MOU = SAFE_RANGE,   // hold = momentary MOVEMENT (4); tap = toggle NUM/mouse (2)
-  PTT_ENT,                // tap = Enter; hold = push-to-talk (F18 at the hold, F19 at the release)
+  PTT,                    // push-to-talk: F18 at the press, F19 at the release
 };
 
-// Push-to-talk for rcmon's dictate.py: niri binds F18 (start) and F19 (stop). Held
-// longer than PTT_TERM it is talk; shorter, or another key pressed meanwhile, Enter.
-// Mirrors the TOTEM right outer thumb (ptt_ent).
-#define PTT_TERM 250
+// Push-to-talk for rcmon's dictate.py: niri binds F18 (start) and F19 (stop). On the
+// bottom-right key, which was a second ' (the key above it is ' too): a key of its own,
+// so no hold threshold, and the talk starts at the press.
 
 enum custom_keycodes {
   LGUI_A = MT(MOD_LGUI, KC_A),
@@ -61,8 +60,8 @@ const uint16_t PROGMEM keymaps[][MATRIX_ROWS][MATRIX_COLS] = {
   [0] = LAYOUT_split_3x6_3(
         KC_CAPS, KC_Q,    KC_W,    KC_E,    KC_R,    KC_T,                         KC_Y,    KC_U,    KC_I,    KC_O,    KC_P,    TMUX_B,
         TG(4),   LGUI_A,  LALT_S,  LSFT_D,  LCTL_F,  KC_G,                         KC_H,    LCTL_J,  RSFT_K,  LALT_L,  RGUI_SC, KC_QUOT,
-        TG(2),   KC_Z,    KC_X,    KC_C,    KC_V,    KC_B,                         KC_N,    KC_M,    KC_COMM, KC_DOT,  KC_SLSH, KC_QUOT,
-                                            KC_BSPC, OSL(1), MOV_MOU,    LGUI_SP, LT(2, KC_ESC), PTT_ENT
+        TG(2),   KC_Z,    KC_X,    KC_C,    KC_V,    KC_B,                         KC_N,    KC_M,    KC_COMM, KC_DOT,  KC_SLSH, PTT,
+                                            KC_BSPC, OSL(1), MOV_MOU,    LGUI_SP, LT(2, KC_ESC), KC_ENT
         ),
 
   [1] = LAYOUT_split_3x6_3(
@@ -173,17 +172,8 @@ bool oled_task_user(void) {
 #endif // OLED_ENABLE
 
 
-static uint16_t ptt_timer = 0;
-static bool ptt_down = false;     // the key is held
-static bool ptt_decided = false;  // Enter already sent (another key came) or talk started
-static bool ptt_talking = false;
-
 void matrix_scan_user(void) {
   achordion_task();
-  if (ptt_down && !ptt_decided && timer_elapsed(ptt_timer) > PTT_TERM) {
-    ptt_decided = ptt_talking = true;
-    tap_code(KC_F18);
-  }
 }
 
 
@@ -241,25 +231,9 @@ static bool mov_mou_active = false;
 static bool mov_mou_used = false;
 
 bool process_record_user(uint16_t keycode, keyrecord_t* record) {
-  if (keycode == PTT_ENT) {
-    if (record->event.pressed) {
-      ptt_timer = timer_read();
-      ptt_down = true;
-      ptt_decided = ptt_talking = false;
-    } else {
-      ptt_down = false;
-      if (ptt_talking) {
-        tap_code(KC_F19);
-      } else if (!ptt_decided) {
-        tap_code(KC_ENT);  // with whatever mods are held: Shift+Enter, Ctrl+Enter
-      }
-    }
+  if (keycode == PTT) {
+    tap_code(record->event.pressed ? KC_F18 : KC_F19);
     return false;
-  }
-  // A key pressed while Enter is still undecided: it was a tap (a roll), so Enter goes first.
-  if (ptt_down && !ptt_decided && record->event.pressed) {
-    ptt_decided = true;
-    tap_code(KC_ENT);
   }
 
   if (keycode == LCTL_J) {
